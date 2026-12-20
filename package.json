@@ -4,11 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-   "dev": "node --experimental-strip-types src/gateway.ts",
-   "test-system": "node --experimental-strip-types src/test-all.ts",
-   "test-all-live": "concurrently \"npm run dev\" \"timeout /t 2 && npm run test-system\""
-}
-,
+    "dev": "npm --prefix backend run dev",
+    "test-system": "npm --prefix backend run test-system",
+    "test-all-live": "concurrently \"npm run dev\" \"timeout /t 2 && npm run test-system\"",
+    "test": "npm --prefix backend test"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
