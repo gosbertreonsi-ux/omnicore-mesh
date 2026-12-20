@@ -1,4 +1,5 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import cors from 'cors'; // 1. Bring in the CORS package
 import type { Request, Response } from 'express';
 import type { NetworkPacket } from '../../shared/types.ts';
@@ -22,14 +23,15 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
   const packet: NetworkPacket = req.body;
   
   // A. Structural Checklist Validation
-  if (!packet || !packet.route || !packet.payload) {
+  if (!packet || typeof packet.route !== 'string' || packet.route.length > 200 || !packet.payload || typeof packet.payload !== 'object') {
     res.status(400).json({ success: false, error: 'Malformed payload network package string.' });
     return;
   }
 
   // B. Upstream HMAC Integrity Gate Verification
   const incomingSignature = req.headers['x-signature'] as string;
-  const isPayloadAuthentic = verifyHmacSignature(packet.payload, incomingSignature);
+  const userRole = req.headers['x-user-role'];
+  const isPayloadAuthentic = verifyHmacSignature({ route: packet.route, payload: packet.payload, role: userRole ?? null }, incomingSignature);
 
   if (!isPayloadAuthentic) {
     res.status(401).json({ 
@@ -40,7 +42,6 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
   }
 
   // C. Role-Based Access Control (RBAC) Barriers
-  const userRole = req.headers['x-user-role'] as string;
   if (userRole !== 'SYSTEM_ADMIN' && userRole !== 'FINANCIAL_MANAGER') {
     res.status(403).json({
       success: false,
@@ -51,8 +52,25 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
 
   // D. Secure Data Ledger Append Action
   const { transactionId, amount, currency, status } = packet.payload;
+  const issuedAt = Date.parse(packet.payload.timestamp);
+  if (typeof transactionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(transactionId) ||
+      typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 ||
+      typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) ||
+      !['PENDING', 'SUCCESS', 'FAILED'].includes(status) ||
+      !Number.isFinite(issuedAt) || Math.abs(Date.now() - issuedAt) > 300000) {
+    res.status(400).json({ success: false, error: 'Invalid or expired transaction' });
+    return;
+  }
+  if (transactionDatabase.some(record => record.transactionId === transactionId)) {
+    res.status(409).json({ success: false, error: 'Duplicate transaction' });
+    return;
+  }
+  if (transactionDatabase.length >= 10000) {
+    res.status(503).json({ success: false, error: 'Ledger capacity reached' });
+    return;
+  }
   const record = {
-    id: `tx_${Math.random().toString(36).substring(2, 11)}`,
+    id: randomUUID(),
     transactionId,
     amount,
     currency,
@@ -77,7 +95,7 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
 app.post('/api/v1/ai/orchestrate', (req: Request, res: Response): void => {
   const { prompt } = req.body;
 
-  if (!prompt) {
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) {
     res.status(400).json({ success: false, error: 'AI Orchestrator requires an unstructured prompt input string.' });
     return;
   }
