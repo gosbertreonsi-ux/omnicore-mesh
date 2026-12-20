@@ -7,8 +7,9 @@ import { orchestrateNaturalLanguageIntent } from './aiOrchestrator.ts';
 
 // 1. Initialize System Application Infrastructure
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(cors({ origin: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(value => value.trim()) }));
+app.use(express.json({ limit: '64kb' }));
 
 // Presentation In-Memory Ledger Storage Index
 const transactionDatabase: any[] = [];
