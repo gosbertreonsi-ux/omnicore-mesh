@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { calculateHmacSignature } from './security.ts';
 
 const GATEWAY_URL = 'http://localhost:5001';
@@ -7,7 +8,7 @@ async function executeSystemIntegrationTests() {
 
   // Baseline transaction payload data model
   const basePayload = {
-    transactionId: 'tx_skyconnect_demo_99',
+    transactionId: randomUUID(),
     merchantId: 'merchant_sasaride_terminal',
     amount: 250.75,
     currency: 'USD',
@@ -16,7 +17,7 @@ async function executeSystemIntegrationTests() {
   };
 
   // Compute a valid cryptographic hash signature using the system key
-  const validSignature = calculateHmacSignature(basePayload);
+  const validSignature = calculateHmacSignature({ route: '/api/v1/payments/settle', payload: basePayload, role: 'SYSTEM_ADMIN' });
 
   // ==========================================
   // CASE 1: Valid Signed Transaction Payload (Authorized Admin)
@@ -35,11 +36,12 @@ async function executeSystemIntegrationTests() {
         payload: basePayload
       })
     });
+    if (res.status !== 200) process.exitCode = 1;
     const data = await res.json();
     console.log(`Status: ${res.status}`);
     console.log(`Response:`, JSON.stringify(data, null, 2), '\n');
   } catch (err) {
-    console.error('Test 1 failed to connect:', err);
+    console.error('Test 1 failed to connect:', err); process.exitCode = 1;
   }
 
   // ==========================================
@@ -59,10 +61,11 @@ async function executeSystemIntegrationTests() {
         payload: basePayload
       })
     });
+    if (res.status !== 401) process.exitCode = 1;
     const data = await res.json();
     console.log(`Status: ${res.status}`);
     console.log(`Response:`, JSON.stringify(data, null, 2), '\n');
-  } catch (err) {}
+  } catch (err) { console.error(err); process.exitCode = 1; }
 
   // ==========================================
   // CASE 3: Role Barrier Breach Interception (RBAC Failure)
@@ -73,7 +76,7 @@ async function executeSystemIntegrationTests() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-signature': validSignature,
+        'x-signature': calculateHmacSignature({ route: '/api/v1/payments/settle', payload: basePayload, role: 'STANDARD_USER' }),
         'x-user-role': 'STANDARD_USER' // Lacks access privileges
       },
       body: JSON.stringify({
@@ -81,10 +84,11 @@ async function executeSystemIntegrationTests() {
         payload: basePayload
       })
     });
+    if (res.status !== 403) process.exitCode = 1;
     const data = await res.json();
     console.log(`Status: ${res.status}`);
     console.log(`Response:`, JSON.stringify(data, null, 2), '\n');
-  } catch (err) {}
+  } catch (err) { console.error(err); process.exitCode = 1; }
 
   // ==========================================
   // CASE 4: AI Core Multi-Agent Swarm Orchestration
@@ -98,10 +102,11 @@ async function executeSystemIntegrationTests() {
         prompt: 'Please process a new charging payment request of 650 dollars immediately.'
       })
     });
+    if (res.status !== 200) process.exitCode = 1;
     const data = await res.json();
     console.log(`Status: ${res.status}`);
     console.log(`Response:`, JSON.stringify(data, null, 2), '\n');
-  } catch (err) {}
+  } catch (err) { console.error(err); process.exitCode = 1; }
 
   console.log('🏁 SYSTEM UTILITY TEST CYCLE COMPLETE.');
 }
