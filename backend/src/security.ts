@@ -1,6 +1,10 @@
 import crypto from 'crypto';
 
-const HMAC_SECRET_KEY = 'skyconnect_secure_presentation_token_2026';
+function requiredKey(): string {
+  const key = process.env.HMAC_SECRET_KEY;
+  if (!key || Buffer.byteLength(key) < 32) throw new Error('HMAC_SECRET_KEY must contain at least 32 bytes');
+  return key;
+}
 
 /**
  * Deterministically stringifies an object by sorting its keys alphabetically.
@@ -14,7 +18,7 @@ function deterministicStringify(obj: any): string {
     return '[' + obj.map(deterministicStringify).join(',') + ']';
   }
   const sortedKeys = Object.keys(obj).sort();
-  const properties = sortedKeys.map(key => `"${key}":${deterministicStringify(obj[key])}`);
+  const properties = sortedKeys.map(key => `${JSON.stringify(key)}:${deterministicStringify(obj[key])}`);
   return '{' + properties.join(',') + '}';
 }
 
@@ -22,13 +26,14 @@ export function calculateHmacSignature(payload: object): string {
   // Use our new deterministic sort tool instead of JSON.stringify
   const serializedPayload = deterministicStringify(payload);
   return crypto
-    .createHmac('sha256', HMAC_SECRET_KEY)
+    .createHmac('sha256', requiredKey())
     .update(serializedPayload)
     .digest('hex');
 }
 
 export function verifyHmacSignature(payload: object, incomingSignature: string | undefined): boolean {
-  if (!incomingSignature) return false;
+  if (typeof incomingSignature !== 'string' || !/^[a-fA-F0-9]{64}$/.test(incomingSignature)) return false;
+  if (!process.env.HMAC_SECRET_KEY || Buffer.byteLength(process.env.HMAC_SECRET_KEY) < 32) return false;
 
   const calculatedSignature = calculateHmacSignature(payload);
 
