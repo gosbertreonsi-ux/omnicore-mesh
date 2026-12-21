@@ -20,3 +20,13 @@ jobs:
       - run: |
           npm ci
           npm test
+      - run: |
+          npm run dev > /tmp/gateway.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:5001/health && break; sleep 1; done
+          npm run test-system
+        env:
+          HMAC_SECRET_KEY: ci-only-signing-secret-123456789012345
+          ADMIN_TOKEN: ci-only-admin-token-123456789012345
+          VIEWER_TOKEN: ci-only-viewer-token-123456789012345
+      - run: npm ci && npm run build
+        working-directory: frontend

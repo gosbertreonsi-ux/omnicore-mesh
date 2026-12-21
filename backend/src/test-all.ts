@@ -29,6 +29,7 @@ async function executeSystemIntegrationTests() {
       headers: {
         'Content-Type': 'application/json',
         'x-signature': validSignature,
+        'Authorization': 'Bearer '+process.env.ADMIN_TOKEN,
         'x-user-role': 'SYSTEM_ADMIN'
       },
       body: JSON.stringify({
@@ -54,6 +55,7 @@ async function executeSystemIntegrationTests() {
       headers: {
         'Content-Type': 'application/json',
         'x-signature': 'invalid_forged_hash_value',
+        'Authorization': 'Bearer '+process.env.ADMIN_TOKEN,
         'x-user-role': 'SYSTEM_ADMIN'
       },
       body: JSON.stringify({
@@ -77,6 +79,7 @@ async function executeSystemIntegrationTests() {
       headers: {
         'Content-Type': 'application/json',
         'x-signature': calculateHmacSignature({ route: '/api/v1/payments/settle', payload: basePayload, role: 'STANDARD_USER' }),
+        'Authorization': 'Bearer '+process.env.VIEWER_TOKEN,
         'x-user-role': 'STANDARD_USER' // Lacks access privileges
       },
       body: JSON.stringify({
@@ -97,7 +100,7 @@ async function executeSystemIntegrationTests() {
   try {
     const res = await fetch(`${GATEWAY_URL}/api/v1/ai/orchestrate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization':'Bearer '+process.env.ADMIN_TOKEN,'x-user-role':'SYSTEM_ADMIN' },
       body: JSON.stringify({
         prompt: 'Please process a new charging payment request of 650 dollars immediately.'
       })

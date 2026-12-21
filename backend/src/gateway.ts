@@ -1,5 +1,5 @@
 import express from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import cors from 'cors'; // 1. Bring in the CORS package
 import type { Request, Response } from 'express';
 import type { NetworkPacket } from '../../shared/types.ts';
@@ -9,9 +9,16 @@ import { orchestrateNaturalLanguageIntent } from './aiOrchestrator.ts';
 // 1. Initialize System Application Infrastructure
 const app = express();
 app.disable('x-powered-by');
-app.use(cors({ origin: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(value => value.trim()) }));
+app.use(cors({ origin: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173').split(',').map(value => value.trim()) }));
 app.use(express.json({ limit: '64kb' }));
 
+function authorized(req: Request, role: unknown) {
+ const key = role === 'SYSTEM_ADMIN' ? process.env.ADMIN_TOKEN : role === 'FINANCIAL_MANAGER' ? process.env.FINANCE_TOKEN : role === 'STANDARD_USER' ? process.env.VIEWER_TOKEN : undefined;
+ const actual = Buffer.from(req.get('authorization') || '');
+ const expected = Buffer.from('Bearer ' + (key || ''));
+ return !!key && key.length >= 32 && actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+app.get('/health', (_req,res)=>res.json({status:'ok',storage:'memory',mode:'simulation'}));
 // Presentation In-Memory Ledger Storage Index
 const transactionDatabase: any[] = [];
 
@@ -28,6 +35,8 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
     return;
   }
 
+  if (!authorized(req, req.get('x-user-role'))) { res.status(401).json({success:false,error:'Authentication required'}); return; }
+  if (!['/api/v1/payments/settle','/api/v1/payments/execute'].includes(packet.route)) {res.status(400).json({success:false,error:'Unsupported route'});return;}
   // B. Upstream HMAC Integrity Gate Verification
   const incomingSignature = req.headers['x-signature'] as string;
   const userRole = req.headers['x-user-role'];
@@ -93,7 +102,11 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
  * Intercepts text strings and matches them to strict deterministic JSON shapes
  */
 app.post('/api/v1/ai/orchestrate', (req: Request, res: Response): void => {
-  const { prompt } = req.body;
+  const role = req.get('x-user-role');
+  if (!authorized(req, role)) {res.status(401).json({success:false,error:'Authentication required'});return;}
+  if (role !== 'SYSTEM_ADMIN' && role !== 'FINANCIAL_MANAGER') {res.status(403).json({success:false,error:'Insufficient role'});return;}
+  if (!process.env.HMAC_SECRET_KEY || Buffer.byteLength(process.env.HMAC_SECRET_KEY)<32) {res.status(503).json({success:false,error:'Signing unavailable'});return;}
+  const { prompt } = req.body || {};
 
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) {
     res.status(400).json({ success: false, error: 'AI Orchestrator requires an unstructured prompt input string.' });
@@ -101,7 +114,7 @@ app.post('/api/v1/ai/orchestrate', (req: Request, res: Response): void => {
   }
 
   // Process free-form natural language using the Multi-Agent framework
-  const orchestrationResult = orchestrateNaturalLanguageIntent(prompt);
+  const orchestrationResult = orchestrateNaturalLanguageIntent(prompt, role);
 
   if (!orchestrationResult) {
     res.status(422).json({
@@ -119,7 +132,7 @@ app.post('/api/v1/ai/orchestrate', (req: Request, res: Response): void => {
 });
 
 // 4. Execution Initialization Target
-const PORT = process.env.PORT || 5001;
+const PORT = Number(process.env.PORT || 5001);
 app.listen(PORT, () => {
   console.log(`🚀 Secure OmniCore Gateway active on port 5001`);
 });

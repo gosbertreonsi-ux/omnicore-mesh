@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import { calculateHmacSignature } from './security.ts';
 
 interface DispatchedAgentOutput {
@@ -22,15 +23,16 @@ interface DispatchedAgentOutput {
  * Unified Core AI Orchestrator
  * Intercepts free-form chat data, extracts intent, and triggers agent swarms
  */
-export function orchestrateNaturalLanguageIntent(userInput: string): DispatchedAgentOutput | null {
+export function orchestrateNaturalLanguageIntent(userInput: string, role: string): DispatchedAgentOutput | null {
   const lowercaseInput = userInput.toLowerCase();
 
   // Agent Swarm 1: Transaction Processing Routine
   if (lowercaseInput.includes('payment') || lowercaseInput.includes('charge') || lowercaseInput.includes('pay')) {
     
     // Deterministic extraction logic mimicking deep entity parsing
-    const extractedAmount = parseFloat(userInput.match(/\d+(\.\d+)?/)?.[0] || '150.00');
-    const txId = `tx_ai_${Math.random().toString(36).substring(2, 7)}`;
+    const extractedAmount = Number(userInput.match(/\d+(\.\d+)?/)?.[0]);
+    if (!Number.isFinite(extractedAmount) || extractedAmount <= 0) return null;
+    const txId = randomUUID();
     
     const basePayload = {
       transactionId: txId,
@@ -42,7 +44,7 @@ export function orchestrateNaturalLanguageIntent(userInput: string): DispatchedA
     };
 
     // Deterministic Guardrails: Calculate signature internally to match gateway standards
-    const secureSignature = calculateHmacSignature(basePayload);
+    const secureSignature = calculateHmacSignature({route:'/api/v1/payments/execute',payload:basePayload,role});
 
     return {
       agentName: 'FINANCIAL_TRANSACTION_SWARM',
@@ -58,7 +60,7 @@ export function orchestrateNaturalLanguageIntent(userInput: string): DispatchedA
 
   // Agent Swarm 2: Anomaly & Risk Routine
   if (lowercaseInput.includes('fraud') || lowercaseInput.includes('alert') || lowercaseInput.includes('risk')) {
-    const txId = `tx_risk_${Math.random().toString(36).substring(2, 7)}`;
+    const txId = randomUUID();
     const basePayload = {
       transactionId: txId,
       merchantId: 'merchant_high_risk_flag',
@@ -68,7 +70,7 @@ export function orchestrateNaturalLanguageIntent(userInput: string): DispatchedA
       timestamp: new Date().toISOString()
     };
 
-    const secureSignature = calculateHmacSignature(basePayload);
+    const secureSignature = calculateHmacSignature({route:'/api/v1/security/flag',payload:basePayload,role});
 
     return {
       agentName: 'ANOMALY_DETECTION_SWARM',

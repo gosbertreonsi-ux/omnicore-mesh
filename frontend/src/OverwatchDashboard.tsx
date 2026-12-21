@@ -3,10 +3,11 @@ import { sendAiPrompt, dispatchSecureTransaction } from './apiService.ts';
 
 export const OverwatchDashboard: React.FC = () => {
   const [activeRole, setActiveRole] = useState<string>('SYSTEM_ADMIN');
-  const [signatureToken, setSignatureToken] = useState<string>('616b48c300c86b5b5a1e7133c55f1e16a891b4f9eb99f92c448c309ed363fa35');
+  const [signatureToken, setSignatureToken] = useState<string>('');
+  const [token,setToken]=useState('');
   const [logs, setLogs] = useState<any[]>([
-    { time: new Date().toLocaleTimeString(), status: 'INFO', msg: 'Core routing node connection established.' },
-    { time: new Date().toLocaleTimeString(), status: 'INFO', msg: 'HMAC validation buffer initialized [SHA-256 enabled].' }
+    { time: new Date().toLocaleTimeString(), status: 'INFO', msg: 'Awaiting authenticated gateway request.' },
+    { time: new Date().toLocaleTimeString(), status: 'INFO', msg: 'No real payments are processed.' }
   ]);
   const [aiPromptText, setAiPromptText] = useState<string>('Please process a payment request of 650 dollars');
   const [lastAiOutput, setLastAiOutput] = useState<any>(null);
@@ -19,7 +20,7 @@ export const OverwatchDashboard: React.FC = () => {
       payload: { amount: 650, currency: 'USD', merchantId: 'merchant_skyconnect_global', status: 'PENDING', timestamp: new Date().toISOString(), transactionId: 'tx_ui_fallback' }
     };
 
-    const res = await dispatchSecureTransaction(packetToDispatch, signatureToken, activeRole);
+    const res = await dispatchSecureTransaction(packetToDispatch, signatureToken, activeRole, token);
     const time = new Date().toLocaleTimeString();
     
     setTimeout(() => {
@@ -33,7 +34,7 @@ export const OverwatchDashboard: React.FC = () => {
   };
 
   const handleAiOrchestration = async () => {
-    const res = await sendAiPrompt(aiPromptText);
+    const res = await sendAiPrompt(aiPromptText,activeRole,token);
     const time = new Date().toLocaleTimeString();
     if (res.success) {
       setLastAiOutput(res.orchestration);
@@ -58,7 +59,7 @@ export const OverwatchDashboard: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #1E293B', paddingBottom: '24px', marginBottom: '32px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '10px', backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#10B981', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold', border: '1px solid rgba(16, 185, 129, 0.3)' }}>SYSTEM ONLINE</span>
+            <span style={{ fontSize: '10px', backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#10B981', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold', border: '1px solid rgba(16, 185, 129, 0.3)' }}>SIMULATION MODE</span>
             <span style={{ fontSize: '10px', backgroundColor: 'rgba(99, 102, 241, 0.15)', color: '#6366F1', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold', border: '1px solid rgba(99, 102, 241, 0.3)' }}>CORE v24.14</span>
           </div>
           <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '8px 0 0 0', color: '#FFFFFF', letterSpacing: '-0.03em' }}>OMNICORE MESH</h1>
@@ -75,7 +76,7 @@ export const OverwatchDashboard: React.FC = () => {
             <div style={{ fontSize: '10px', color: '#475569', textTransform: 'uppercase', marginBottom: '4px' }}>RBAC Barrier Context</div>
             <select 
               value={activeRole} 
-              onChange={(e) => setActiveRole(e.target.value)}
+              onChange={(e) => {setActiveRole(e.target.value);setLastAiOutput(null);setSignatureToken('');}}
               style={{ backgroundColor: '#0F172A', color: '#F1F5F9', border: '1px solid #334155', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', outline: 'none' }}
             >
               <option value="SYSTEM_ADMIN">🛡️ root@admin_tier</option>
@@ -94,7 +95,7 @@ export const OverwatchDashboard: React.FC = () => {
               <span style={{ fontSize: '11px', color: '#475569' }}>HMAC-SHA256</span>
             </div>
 
-            <div style={{ marginBottom: '20px' }}>
+            <label>Access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" style={{width:'100%',marginBottom:12}}/></label><div style={{ marginBottom: '20px' }}>
               <label style={{ display: 'block', fontSize: '11px', color: '#64748B', marginBottom: '6px', textTransform: 'uppercase' }}>Inbound Header Token (x-signature)</label>
               <input 
                 type="text" 
@@ -107,7 +108,7 @@ export const OverwatchDashboard: React.FC = () => {
 
           <button 
             onClick={handleExecuteTransaction}
-            disabled={isProcessing}
+            disabled={isProcessing || !lastAiOutput || !token || lastAiOutput.generatedPacket.route !== '/api/v1/payments/execute'}
             style={{ width: '100%', backgroundColor: isProcessing ? '#1E293B' : '#10B981', color: '#05070B', border: 'none', padding: '12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.02em' }}
           >
             {isProcessing ? '::: TRANSMITTING DATA :::' : '⚡ Settle Inbound Gateway Payload'}
