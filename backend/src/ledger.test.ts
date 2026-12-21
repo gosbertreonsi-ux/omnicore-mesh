@@ -1,0 +1,2 @@
+import {test,expect,vi} from 'vitest';
+test('ledger rejects duplicates and preserves minor units',async()=>{vi.stubEnv('LEDGER_PATH',':memory:');const {append,recent}=await import('./ledger.ts');const r={id:'one',transactionId:'tx',merchantId:'merchant',amount:12.34,currency:'USD',status:'PENDING',timestamp:new Date().toISOString()};expect(append(r)).toBe(true);expect(append({...r,id:'two'})).toBe(false);expect(recent()[0].amount).toBe(12.34);vi.unstubAllEnvs()});

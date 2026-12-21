@@ -1,4 +1,5 @@
 import express from 'express';
+import {append,recent,health} from './ledger.ts';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import cors from 'cors'; // 1. Bring in the CORS package
 import type { Request, Response } from 'express';
@@ -18,9 +19,8 @@ function authorized(req: Request, role: unknown) {
  const expected = Buffer.from('Bearer ' + (key || ''));
  return !!key && key.length >= 32 && actual.length === expected.length && timingSafeEqual(actual, expected);
 }
-app.get('/health', (_req,res)=>res.json({status:'ok',storage:'memory',mode:'simulation'}));
-// Presentation In-Memory Ledger Storage Index
-const transactionDatabase: any[] = [];
+app.get('/health', (_req,res)=>{try{health();res.json({status:'ok',storage:'sqlite',mode:'simulation'})}catch{res.status(503).json({status:'unavailable'})}});
+app.get('/api/v1/ledger',(req,res)=>{if(!authorized(req,req.get('x-user-role'))){res.status(401).json({success:false,error:'Authentication required'});return;}try{res.set('Cache-Control','no-store').json({success:true,records:recent()})}catch{res.status(503).json({success:false,error:'Ledger unavailable'})}});
 
 /**
  * 2. Security Validation Route (Full Stack + Security Layer Interface)
@@ -60,34 +60,28 @@ app.post('/api/v1/gateway/route', (req: Request, res: Response): void => {
   }
 
   // D. Secure Data Ledger Append Action
-  const { transactionId, amount, currency, status } = packet.payload;
+  const { transactionId, merchantId, amount, currency, status } = packet.payload;
   const issuedAt = Date.parse(packet.payload.timestamp);
   if (typeof transactionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(transactionId) ||
-      typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 ||
+      typeof merchantId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(merchantId) ||
+      typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99 || Math.abs(amount*100-Math.round(amount*100))>0.0001 ||
       typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) ||
       !['PENDING', 'SUCCESS', 'FAILED'].includes(status) ||
       !Number.isFinite(issuedAt) || Math.abs(Date.now() - issuedAt) > 300000) {
     res.status(400).json({ success: false, error: 'Invalid or expired transaction' });
     return;
   }
-  if (transactionDatabase.some(record => record.transactionId === transactionId)) {
-    res.status(409).json({ success: false, error: 'Duplicate transaction' });
-    return;
-  }
-  if (transactionDatabase.length >= 10000) {
-    res.status(503).json({ success: false, error: 'Ledger capacity reached' });
-    return;
-  }
   const record = {
     id: randomUUID(),
     transactionId,
+    merchantId,
     amount,
     currency,
     status,
     timestamp: new Date().toISOString()
   };
 
-  transactionDatabase.push(record);
+  try {if(!append(record)){res.status(409).json({success:false,error:'Duplicate transaction'});return;}}catch{res.status(503).json({success:false,error:'Ledger unavailable'});return;}
   
   res.status(200).json({
     success: true,
